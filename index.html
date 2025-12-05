@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Jogo da Cobrinha</title>
+  <style>
+    /* ===== Reset básico ===== */
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    body {
+      background: radial-gradient(circle at center, #0f2027, #203a43, #2c5364);
+      color: #f5f5f5;
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      height: 100vh;
+    }
+
+    .wrap {
+      display: grid;
+      gap: 20px;
+      justify-items: center;
+      text-align: center;
+    }
+
+    canvas {
+      background: #111;
+      border: 4px solid #00ff99;
+      border-radius: 12px;
+      box-shadow: 0 0 25px rgba(0,255,153,0.6), 0 0 50px rgba(0,255,153,0.3);
+    }
+
+    .hud {
+      display: flex;
+      gap: 24px;
+      align-items: center;
+      justify-content: center;
+      flex-wrap: wrap;
+    }
+
+    .hud div {
+      font-size: 18px;
+      font-weight: 600;
+      color: #00ffcc;
+      text-shadow: 0 0 8px rgba(0,255,204,0.8);
+    }
+
+    .btn {
+      background: linear-gradient(135deg, #00ff99, #00ccff);
+      color: #111;
+      border: none;
+      padding: 10px 18px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-weight: 700;
+      font-size: 16px;
+      transition: transform 0.2s ease, box-shadow 0.2s ease;
+    }
+    .btn:hover {
+      transform: scale(1.05);
+      box-shadow: 0 0 15px rgba(0,255,204,0.8);
+    }
+    .btn:active {
+      transform: scale(0.95);
+    }
+
+    .small {
+      color: #ccc;
+      font-size: 14px;
+      font-style: italic;
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1 style="color:#00ffcc; text-shadow:0 0 12px rgba(0,255,204,0.9);">🐍 Jogo da Cobrinha</h1>
+    <canvas id="game" width="480" height="480"></canvas>
+    <div class="hud">
+      <div><strong>Pontos:</strong> <span id="score">0</span></div>
+      <div class="small">Use as setas (← ↑ → ↓) ou WASD</div>
+      <button class="btn" id="restart">Reiniciar</button>
+    </div>
+  </div>
+
+  <script>
+    const canvas = document.getElementById('game');
+    const ctx = canvas.getContext('2d');
+    const gridSize = 24;
+    const tileCount = canvas.width / gridSize;
+
+    let snake = [{ x: 10, y: 10 }];
+    let direction = { x: 1, y: 0 };
+    let food = spawnFood();
+    let score = 0;
+    let gameOver = false;
+    let speedMs = 120;
+    let lastTick = 0;
+    let rafId = null;
+
+    window.addEventListener('keydown', (e) => {
+      const key = e.key.toLowerCase();
+      if ((key === 'arrowup' || key === 'w') && direction.y !== 1) direction = { x: 0, y: -1 };
+      else if ((key === 'arrowdown' || key === 's') && direction.y !== -1) direction = { x: 0, y: 1 };
+      else if ((key === 'arrowleft' || key === 'a') && direction.x !== 1) direction = { x: -1, y: 0 };
+      else if ((key === 'arrowright' || key === 'd') && direction.x !== -1) direction = { x: 1, y: 0 };
+    });
+
+    document.getElementById('restart').addEventListener('click', reset);
+
+    function loop(ts) {
+      if (!lastTick) lastTick = ts;
+      const delta = ts - lastTick;
+      if (delta >= speedMs) {
+        update();
+        draw();
+        lastTick = ts;
+      }
+      if (!gameOver) rafId = requestAnimationFrame(loop);
+    }
+
+    function update() {
+      const head = { 
+        x: wrap(snake[0].x + direction.x), 
+        y: wrap(snake[0].y + direction.y) 
+      };
+      snake.unshift(head);
+
+      if (head.x === food.x && head.y === food.y) {
+        score += 10;
+        document.getElementById('score').textContent = score;
+        food = spawnFood();
+        speedMs = Math.max(60, speedMs - 2);
+      } else {
+        snake.pop();
+      }
+
+      for (let i = 1; i < snake.length; i++) {
+        if (snake[i].x === head.x && snake[i].y === head.y) {
+          endGame();
+          break;
+        }
+      }
+    }
+
+    function draw() {
+      ctx.fillStyle = '#000';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      // comida
+      ctx.fillStyle = '#ff0066';
+      drawRect(food.x, food.y);
+
+      // cobrinha
+      for (let i = 0; i < snake.length; i++) {
+        ctx.fillStyle = i === 0 ? '#00ffcc' : '#00cc99';
+        drawRect(snake[i].x, snake[i].y);
+      }
+
+      if (gameOver) {
+        ctx.fillStyle = 'rgba(0,0,0,0.7)';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.fillStyle = '#fff';
+        ctx.font = 'bold 32px Segoe UI';
+        ctx.textAlign = 'center';
+        ctx.fillText('Game Over', canvas.width / 2, canvas.height / 2 - 10);
+        ctx.font = '16px Segoe UI';
+        ctx.fillText('Clique em Reiniciar para jogar novamente', canvas.width / 2, canvas.height / 2 + 20);
+      }
+    }
+
+    function drawRect(x, y) {
+      ctx.fillRect(x * gridSize + 2, y * gridSize + 2, gridSize - 4, gridSize - 4);
+    }
+
+    function spawnFood() {
+      let pos;
+      do {
+        pos = { 
+          x: Math.floor(Math.random() * tileCount), 
+          y: Math.floor(Math.random() * tileCount) 
+        };
+      } while (snake.some(seg => seg.x === pos.x && seg.y === pos.y));
+      return pos;
+    }
+
+    function wrap(n) {
+      if (n < 0) return tileCount - 1;
+      if (n >= tileCount) return 0;
+      return n;
+    }
+
+    function endGame() {
+      gameOver = true;
+      cancelAnimationFrame(rafId);
+    }
+
+    function reset() {
+      snake = [{ x: 10, y: 10 }];
+      direction = { x: 1, y: 0 };
+      food = spawnFood();
+      score = 0;
+      speedMs = 120;
+      gameOver = false;
+      document.getElementById('score').textContent = score;
+      lastTick = 0;
+      cancelAnimationFrame(rafId);
+      rafId = requestAnimationFrame(loop);
+    }
+
+    rafId = requestAnimationFrame(loop);
+  </script>
+</body>
+</html>
